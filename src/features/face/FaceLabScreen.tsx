@@ -39,8 +39,6 @@ export function FaceLabScreen() {
   const tutor = useTutorVoice(line, 'idle', lipSync);
   const shownState = tutor.speaking ? 'speaking' : state;
   const mockLevel = useMockAudioLevel(state === 'speaking');
-  // Remounting the faces replays SOBO's Hello wave.
-  const [helloKey, setHelloKey] = useState(0);
 
   return (
     <Screen>
@@ -51,25 +49,13 @@ export function FaceLabScreen() {
         </View>
 
         <View style={styles.compare}>
-          {(['svg', 'rive'] as const).map((variant) => (
-            <View key={variant} style={styles.compareCell}>
-              <AIFace key={`${variant}:${helloKey}`} variant={variant} state={state} emotion={emotion} audioLevel={mockLevel} size={150} />
-              <AppText variant="captionStrong" color={home.textSecondary}>
-                {variant}
-              </AppText>
-            </View>
-          ))}
+          <View style={styles.compareCell}>
+            <AIFace state={state} emotion={emotion} audioLevel={mockLevel} size={150} />
+            <AppText variant="captionStrong" color={home.textSecondary}>
+              svg
+            </AppText>
+          </View>
         </View>
-        <PressableScale
-          accessibilityRole="button"
-          onPress={() => {
-            haptics.selection();
-            setHelloKey((key) => key + 1);
-          }}
-          style={styles.chip}
-        >
-          <AppText variant="captionStrong">replay hello (rive)</AppText>
-        </PressableScale>
 
         <ChipGroup title="state" items={STATES} value={state} onChange={setState} />
         <ChipGroup title="emotion" items={EMOTIONS} value={emotion} onChange={setEmotion} />

@@ -91,7 +91,7 @@ const STEPS: readonly { id: StepId; emoji: string }[] = [
   { id: 'plan', emoji: '🎉' },
 ];
 
-/** A short line SOBO says before some questions, so the sign-up feels like a conversation. */
+/** A short line the tutor says before some questions, so the sign-up feels like a conversation. */
 const LEADS: Partial<Record<StepId, 'onb.lead.gender' | 'onb.lead.experience' | 'onb.lead.daily' | 'onb.lead.reminder'>> = {
   gender: 'onb.lead.gender',
   experience: 'onb.lead.experience',
@@ -368,10 +368,9 @@ export function OnboardingScreen() {
         <ProgressSegments count={steps.length} step={step} />
       </View>
 
-      {/* SOBO asks every question; it stays mounted across steps, so the mascot never reloads. */}
+      {/* The tutor asks every question; it stays mounted across steps, so it never restarts. */}
       <View style={styles.mascot}>
         <MascotBubble
-          emoji={current.emoji}
           lead={LEADS[current.id] ? t(LEADS[current.id]!, { name: trimmedName }) : undefined}
           text={current.id === 'plan' ? (planReady ? t('onb.plan.ready', { name: trimmedName }) : t('onb.plan.building')) : t(`onb.${current.id}.title`)}
           note={current.id === 'plan' ? (planReady ? t('onb.plan.subtitle') : undefined) : t(`onb.${current.id}.subtitle`)}

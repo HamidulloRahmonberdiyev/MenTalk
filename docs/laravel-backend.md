@@ -2272,7 +2272,6 @@ enum TutorTone: string
 enum TutorCharacter: string
 {
     case Bubble = 'bubble';
-    case Sobo = 'sobo';
 }
 ```
 

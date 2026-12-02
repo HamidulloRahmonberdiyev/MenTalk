@@ -551,7 +551,6 @@ export const ru: Dictionary = {
   'tutor.subtitle': 'С кем вы говорите',
   'tutor.character': 'Внешний вид',
   'tutor.character.bubble': 'Do‘mboq',
-  'tutor.character.sobo': 'Bilag‘on',
   'tutor.tone': 'Тон разговора',
   'tutor.tone.calm': 'Спокойный',
   'tutor.tone.funny': 'Весёлый',

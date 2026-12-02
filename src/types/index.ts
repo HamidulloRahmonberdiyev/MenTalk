@@ -65,9 +65,12 @@ export interface VoiceClip {
 export type TutorTone = 'calm' | 'funny' | 'angry';
 export const TUTOR_TONES: readonly TutorTone[] = ['calm', 'funny', 'angry'];
 
-/** Who the learner talks to on the conversation screen: the flat `bubble` (default) or the SOBO mascot. */
-export type TutorCharacter = 'bubble' | 'sobo';
-export const TUTOR_CHARACTERS: readonly TutorCharacter[] = ['bubble', 'sobo'];
+/**
+ * Who the learner talks to on the conversation screen. Only the capsule `bubble` is left; a saved
+ * 'sobo' (the removed Rive mascot) is not in this list, so stores and sync fall back to `bubble`.
+ */
+export type TutorCharacter = 'bubble';
+export const TUTOR_CHARACTERS: readonly TutorCharacter[] = ['bubble'];
 
 export type MetricId = 'speech' | 'vocabulary' | 'grammar';
 

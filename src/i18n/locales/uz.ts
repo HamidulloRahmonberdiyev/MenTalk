@@ -551,7 +551,6 @@ export const uz: Dictionary = {
   'tutor.subtitle': 'Kim bilan gaplashasiz',
   'tutor.character': 'Ko‘rinishi',
   'tutor.character.bubble': 'Do‘mboq',
-  'tutor.character.sobo': 'Bilag‘on',
   'tutor.tone': 'Suhbat ohangi',
   'tutor.tone.calm': 'Xotirjam',
   'tutor.tone.funny': 'Kulgili',

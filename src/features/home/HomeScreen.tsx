@@ -24,7 +24,6 @@ import { FeatureCard } from './FeatureCard';
 import { HomeHeader } from './HomeHeader';
 import { ShortcutGrid, type Shortcut } from './ShortcutGrid';
 import { ShortcutRail } from './ShortcutRail';
-import { PathCard } from './PathCard';
 import { TodayPanel } from './TodayPanel';
 import { VocabCard } from './VocabCard';
 
@@ -138,14 +137,10 @@ export function HomeScreen() {
                 { label: t('home.talk.average'), value: recent.length ? average.toFixed(1) : 0 },
                 { label: t('home.talk.today'), value: minutes },
               ]}
+              // Opens the learning path ("Mavzular yo'lagi"); its own card on home was removed.
               onPress={() => router.push('/scenarios')}
             />
             <VocabCard cards={cards} due={due} onPress={() => router.navigate('/words')} />
-
-            <PathCard
-              stages={stages}
-              onOpenPath={() => router.push('/scenarios')}
-            />
 
             <LeaderboardCard />
           </View>

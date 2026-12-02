@@ -549,7 +549,6 @@ export const en = {
   'tutor.subtitle': 'Who you talk to',
   'tutor.character': 'Look',
   'tutor.character.bubble': 'Do‘mboq',
-  'tutor.character.sobo': 'Bilag‘on',
   'tutor.tone': 'Conversation tone',
   'tutor.tone.calm': 'Calm',
   'tutor.tone.funny': 'Funny',

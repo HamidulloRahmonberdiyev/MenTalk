@@ -6,9 +6,8 @@ import { AppText } from '@/components/ui/AppText';
 import { spacing } from '@/theme';
 import { usePalette, useThemedStyles, type Palette } from '@/theme/appearance';
 
-import { NativeSoboFace } from '../face/loadSoboFace';
 import type { FaceState } from '../face/types';
-import { StepHero } from './StepHero';
+import { PillTutor } from '../tutor/PillTutor';
 
 const MASCOT = 104;
 /** Typing speed, and a cap so long questions do not keep the learner waiting. */
@@ -22,21 +21,18 @@ interface MascotBubbleProps {
   lead?: string;
   /** Smaller text under the question, shown once it is typed. */
   note?: string;
-  /** Shown instead of SOBO where the Rive runtime is missing (web, Expo Go) or fails. */
-  emoji: string;
   /** A short happy bounce, e.g. when the plan is ready. */
   cheer?: boolean;
 }
 
 /**
- * SOBO asks each sign-up question from a speech bubble, Duolingo style: the words type out while
- * the mascot talks, then it settles. It stays mounted across steps, so the mascot never reloads.
+ * The capsule tutor asks each sign-up question from a speech bubble, Duolingo style: the words type
+ * out while it talks, then it settles. It stays mounted across steps, so it never restarts.
  */
-export const MascotBubble = memo(function MascotBubble({ text, lead = '', note, emoji, cheer = false }: MascotBubbleProps) {
+export const MascotBubble = memo(function MascotBubble({ text, lead = '', note, cheer = false }: MascotBubbleProps) {
   const home = usePalette();
   const styles = useThemedStyles(createStyles);
   const reduceMotion = useReducedMotion();
-  const [riveFailed, setRiveFailed] = useState(false);
   const full = lead.length + text.length;
   const [shown, setShown] = useState(reduceMotion ? full : 0);
 
@@ -65,11 +61,7 @@ export const MascotBubble = memo(function MascotBubble({ text, lead = '', note, 
   return (
     <View style={styles.row}>
       <View style={styles.mascot}>
-        {NativeSoboFace && !riveFailed ? (
-          <NativeSoboFace state={state} size={MASCOT} onFailure={() => setRiveFailed(true)} />
-        ) : (
-          <StepHero emoji={emoji} />
-        )}
+        <PillTutor state={state} emotion={cheer ? 'happy' : 'neutral'} size={MASCOT} />
       </View>
 
       <View style={styles.bubble} accessible accessibilityRole="header" accessibilityLabel={[lead, text, note].filter(Boolean).join('. ')}>

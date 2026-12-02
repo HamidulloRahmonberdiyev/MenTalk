@@ -7,16 +7,9 @@ import { Pressable3D } from '@/components/ui/Pressable3D';
 import { TutorFigure } from '@/features/tutor/TutorFigure';
 import { useT } from '@/i18n';
 import { haptics } from '@/services/haptics';
-import { pushTutorPrefs } from '@/services/session/profileSync';
 import { activeTutorTone, useSettingsStore } from '@/store/settingsStore';
 import { colors, radii, spacing } from '@/theme';
 import { usePalette, useThemedStyles, type Palette } from '@/theme/appearance';
-import { TUTOR_CHARACTERS, type TutorCharacter } from '@/types';
-
-const CHARACTER_EMOJI: Record<TutorCharacter, string> = {
-  bubble: '🙂',
-  sobo: '✨',
-};
 
 const PREVIEW = 104;
 
@@ -54,14 +47,16 @@ export function Tile({ label, selected, onPress, children }: TileProps) {
   );
 }
 
-/** Profile settings for the conversation partner: who it is, with a live preview. (The tone picker is off for now.) */
+/**
+ * Profile settings for the conversation partner, with a live preview. There is only one character
+ * now, so there is nothing to pick. (The tone picker is off for now.)
+ */
 export function TutorCard() {
   const t = useT();
   const home = usePalette();
   const styles = useThemedStyles(createStyles);
   const character = useSettingsStore((state) => state.tutorCharacter);
   const tone = useSettingsStore(activeTutorTone);
-  const setCharacter = useSettingsStore((state) => state.setTutorCharacter);
 
   return (
     <View style={styles.card}>
@@ -80,24 +75,7 @@ export function TutorCard() {
       </View>
 
       <View style={styles.stage}>
-        {/* Keyed by character so switching starts the new one fresh instead of morphing state across. */}
-        <TutorFigure key={character} character={character} tone={tone} state="idle" emotion="happy" size={PREVIEW} />
-      </View>
-
-      <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={t('tutor.character')}>
-        {TUTOR_CHARACTERS.map((option) => (
-          <Tile
-            key={option}
-            label={t(`tutor.character.${option}`)}
-            selected={character === option}
-            onPress={() => {
-              setCharacter(option);
-              void pushTutorPrefs({ character: option });
-            }}
-          >
-            <AppText style={styles.emoji}>{CHARACTER_EMOJI[option]}</AppText>
-          </Tile>
-        ))}
+        <TutorFigure character={character} tone={tone} state="idle" emotion="happy" size={PREVIEW} />
       </View>
     </View>
   );
@@ -133,7 +111,6 @@ const createStyles = (home: Palette) =>
       borderRadius: radii.md,
       backgroundColor: home.primaryTint,
     },
-    row: { flexDirection: 'row', gap: spacing.sm },
     tile: { flex: 1 },
     tileFace: {
       alignItems: 'center',
@@ -145,5 +122,4 @@ const createStyles = (home: Palette) =>
       backgroundColor: home.track,
     },
     tileSelected: { borderColor: colors.primary, backgroundColor: home.selected },
-    emoji: { fontSize: 26, lineHeight: 32 },
   });
