@@ -18,14 +18,13 @@ import { AppearanceSwitch } from './AppearanceSwitch';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { SettingsGroup, SettingsRow } from './SettingsRow';
 
-/** What the learner can set about the account, the tutor and the app; reminders and signing out stay on the profile. */
+/** What the learner can set about the account and the app; the tutor, reminders and signing out stay on the profile. */
 export function SettingsScreen() {
   const t = useT();
   const home = usePalette();
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
   const languageCode = useSettingsStore((state) => state.language);
-  const character = useSettingsStore((state) => state.tutorCharacter);
   const language = LANGUAGES.find(({ code }) => code === languageCode);
   const [choosingLanguage, setChoosingLanguage] = useState(false);
 
@@ -40,13 +39,6 @@ export function SettingsScreen() {
         <Section title={t('settings.section.account')} delay={0}>
           <SettingsGroup>
             <SettingsRow icon="person" tint={colors.primary} label={t('profile.edit')} onPress={() => router.push('/profile-edit')} />
-            <SettingsRow
-              icon="sparkles"
-              tint="#CE82FF"
-              label={t('tutor.title')}
-              value={t(`tutor.character.${character}`)}
-              onPress={() => router.push('/settings/tutor' as Href)}
-            />
           </SettingsGroup>
         </Section>
 

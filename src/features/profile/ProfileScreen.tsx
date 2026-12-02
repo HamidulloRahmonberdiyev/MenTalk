@@ -14,6 +14,7 @@ import { useRefreshControl } from '@/components/ui/useRefreshControl';
 import { useT } from '@/i18n';
 import { authService } from '@/services/auth';
 import { endSession } from '@/services/session';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useUserStore } from '@/store/userStore';
 import { colors, spacing } from '@/theme';
 import { enter } from '@/theme/motion';
@@ -43,6 +44,7 @@ export function ProfileScreen() {
   const streak = useVocabularyStore(visibleStreak);
   const remindersOn = useRemindersStore((state) => state.enabled);
   const reminderTime = useRemindersStore((state) => state.time);
+  const character = useSettingsStore((state) => state.tutorCharacter);
   const telegramUrl = useTelegramUrl();
 
   const [editingReminders, setEditingReminders] = useState(false);
@@ -101,6 +103,13 @@ export function ProfileScreen() {
             />
             <SettingsGroup>
               <SettingsRow icon="ribbon" tint="#C9A85C" label={t('certificate.title')} onPress={() => router.push('/certificate')} />
+              <SettingsRow
+                icon="sparkles"
+                tint="#CE82FF"
+                label={t('tutor.title')}
+                value={t(`tutor.character.${character}`)}
+                onPress={() => router.push('/settings/tutor' as Href)}
+              />
               <SettingsRow icon="settings" tint={colors.primary} label={t('profile.settings')} onPress={() => router.push('/settings' as Href)} />
               <SettingsRow
                 icon="notifications"

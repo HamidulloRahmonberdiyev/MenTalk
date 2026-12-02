@@ -12,7 +12,7 @@ import { usePalette, useThemedStyles, type Palette } from '@/theme/appearance';
 import { TutorCard } from './TutorCard';
 import { TutorVoicePicker } from './TutorVoicePicker';
 
-/** Who the learner talks to and in which tone, with the live preview: a page of its own in settings. */
+/** Who the learner talks to and in which tone, with the live preview: a page of its own, opened from the profile. */
 export function TutorSettingsScreen() {
   const t = useT();
   const home = usePalette();

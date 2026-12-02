@@ -98,12 +98,19 @@ export const GOALS: readonly { id: LearningGoal; emoji: string }[] = [
   { id: 'fun', emoji: '🎬' },
 ];
 
-export const DAILY: readonly { minutes: 5 | 10 | 15 | 20; emoji: string }[] = [
-  { minutes: 5, emoji: '☕' },
+/** Ready-made daily goals; anything else between `DAILY_MIN` and `DAILY_MAX` is a custom one. */
+export const DAILY: readonly { minutes: 10 | 15 | 20 | 30 | 60; emoji: string }[] = [
   { minutes: 10, emoji: '🙂' },
   { minutes: 15, emoji: '💪' },
   { minutes: 20, emoji: '🔥' },
+  { minutes: 30, emoji: '🚀' },
+  { minutes: 60, emoji: '🏆' },
 ];
+
+export const DAILY_MIN = 10;
+export const DAILY_MAX = 60;
+/** The custom wheel moves in five-minute steps: 10, 15 … 60. */
+export const DAILY_STEP = 5;
 
 export const FOCUS: readonly { id: LearningFocus; emoji: string }[] = [
   { id: 'speaking', emoji: '💬' },

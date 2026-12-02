@@ -20,17 +20,13 @@ import { colors, radii, spacing, typography } from '@/theme';
 import type { IconName, LearningGoal } from '@/types';
 import { usePalette, useThemedStyles, type Palette } from '@/theme/appearance';
 
-import { parseBirthDate } from '../onboarding/birthDate';
-import { BirthDateField, type BirthParts } from '../onboarding/BirthDateField';
+import { birthFromIso, defaultBirth, parseBirth, type BirthDate } from '../onboarding/birthDate';
+import { BirthDateWheel, formatBirth } from '../onboarding/BirthDateWheel';
 import { CountryPicker } from '../onboarding/CountryPicker';
 import { countryName, flagOf } from '../onboarding/countries';
-import { DAILY, GENDERS, GOALS, LEVELS, STUDY_OPTIONS } from '../onboarding/options';
+import { DailyGoalPicker } from '../onboarding/DailyGoalPicker';
+import { GENDERS, GOALS, LEVELS, STUDY_OPTIONS } from '../onboarding/options';
 import { Chip } from './Chip';
-
-const toParts = (iso: string | null): BirthParts => {
-  const [year = '', month = '', day = ''] = iso?.split('-') ?? [];
-  return { day, month, year };
-};
 
 function initialForm(): ProfileEdits {
   const { name, gender, country, birthDate, level, goals, dailyGoalMinutes } = useUserStore.getState();
@@ -48,7 +44,12 @@ export function EditProfileScreen() {
 
   const [initial] = useState(initialForm);
   const [form, setForm] = useState(initial);
-  const [birth, setBirth] = useState(() => toParts(initial.birthDate));
+  const [birth, setBirth] = useState<BirthDate | null>(() => birthFromIso(initial.birthDate));
+  /** A stored date this screen cannot read stays as it is until the learner picks a new one. */
+  const [birthChanged, setBirthChanged] = useState(false);
+  const [pickingBirth, setPickingBirth] = useState(false);
+  /** The date on the wheels while the sheet is open; applied with "Done". Kept while it slides away. */
+  const [draftBirth, setDraftBirth] = useState<BirthDate>(defaultBirth);
   const [pickingCountry, setPickingCountry] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -56,11 +57,18 @@ export function EditProfileScreen() {
   /** Leaves only once the discard sheet has slid away, so two motions never overlap. */
   const discarding = useRef(false);
 
-  const parsedBirth = useMemo(() => parseBirthDate(birth.day, birth.month, birth.year), [birth]);
-  const birthEmpty = !birth.day && !birth.month && !birth.year;
-  const edits: ProfileEdits = { ...form, name: form.name.trim(), birthDate: birthEmpty ? null : (parsedBirth?.iso ?? null) };
+  const parsedBirth = useMemo(() => (birth ? parseBirth(birth) : null), [birth]);
+  const birthDate = birthChanged ? (parsedBirth?.iso ?? null) : initial.birthDate;
+  const edits: ProfileEdits = { ...form, name: form.name.trim(), birthDate };
 
-  const valid = edits.name.length >= 2 && (birthEmpty || parsedBirth !== null);
+  const valid = edits.name.length >= 2 && (birth === null || parsedBirth !== null);
+
+  const applyBirth = (value: BirthDate | null) => {
+    setFailed(false);
+    setBirth(value);
+    setBirthChanged(true);
+    setPickingBirth(false);
+  };
   const dirty = JSON.stringify(edits) !== JSON.stringify(initial);
 
   const set = <K extends keyof ProfileEdits>(key: K, value: ProfileEdits[K]) => {
@@ -170,7 +178,30 @@ export function EditProfileScreen() {
             </Field>
 
             <Field label={t('profile.field.birth')}>
-              <BirthDateField value={birth} onChange={setBirth} parsed={parsedBirth} autoFocus={false} themed />
+              <Pressable3D
+                accessibilityRole="button"
+                accessibilityLabel={`${t('profile.field.birth')}: ${birth ? formatBirth(t, birth) : t('profile.birthNone')}`}
+                onPress={() => {
+                  haptics.light();
+                  setDraftBirth(birth ?? defaultBirth());
+                  setPickingBirth(true);
+                }}
+                edgeColor={home.rimBottom}
+                depth={4}
+                radius={radii.md}
+                faceStyle={styles.select}
+              >
+                <AppText style={styles.flag}>🎂</AppText>
+                <AppText variant="bodyStrong" color={birth ? home.text : home.textMuted} style={styles.flex} numberOfLines={1}>
+                  {birth ? formatBirth(t, birth) : t('profile.birthNone')}
+                </AppText>
+                {parsedBirth ? (
+                  <AppText variant="captionStrong" color={home.textMuted}>
+                    {t('profile.birthAge', { n: parsedBirth.age })}
+                  </AppText>
+                ) : null}
+                <Ionicons name="chevron-forward" size={20} color={home.textMuted} />
+              </Pressable3D>
             </Field>
           </Section>
 
@@ -200,17 +231,7 @@ export function EditProfileScreen() {
             </Field>
 
             <Field label={t('profile.field.daily')}>
-              <View style={styles.wrap}>
-                {DAILY.map(({ minutes, emoji }) => (
-                  <Chip
-                    key={minutes}
-                    emoji={emoji}
-                    label={t('common.minutes', { n: minutes })}
-                    selected={form.dailyGoalMinutes === minutes}
-                    onPress={() => set('dailyGoalMinutes', minutes)}
-                  />
-                ))}
-              </View>
+              <DailyGoalPicker variant="chips" value={form.dailyGoalMinutes} onChange={(minutes) => set('dailyGoalMinutes', minutes)} />
             </Field>
           </Section>
         </ScrollView>
@@ -236,6 +257,25 @@ export function EditProfileScreen() {
             setPickingCountry(false);
           }}
         />
+      </BottomSheet>
+
+      <BottomSheet visible={pickingBirth} onClose={() => setPickingBirth(false)} closeLabel={t('common.cancel')}>
+        <View style={styles.birthSheet}>
+          <AppText variant="heading" color={home.text} style={styles.center} accessibilityRole="header">
+            {t('profile.field.birth')}
+          </AppText>
+          <BirthDateWheel value={draftBirth} onChange={setDraftBirth} />
+          <Button
+            title={t('profile.birthDone')}
+            icon="checkmark"
+            disabled={parseBirth(draftBirth) === null}
+            onPress={() => {
+              haptics.selection();
+              applyBirth(draftBirth);
+            }}
+          />
+          {birth ? <Button title={t('profile.birthClear')} variant="soft" onPress={() => applyBirth(null)} /> : null}
+        </View>
       </BottomSheet>
 
       <ConfirmSheet
@@ -359,6 +399,8 @@ const createStyles = (home: Palette) => StyleSheet.create({
     backgroundColor: home.track,
   },
   flag: { fontSize: 24, lineHeight: 30 },
+  birthSheet: { gap: spacing.lg, paddingHorizontal: spacing.xl, paddingTop: spacing.sm },
+  center: { textAlign: 'center' },
   footer: {
     gap: spacing.md,
     paddingTop: spacing.md,

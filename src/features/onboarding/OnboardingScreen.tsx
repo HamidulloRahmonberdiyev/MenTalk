@@ -2,12 +2,13 @@ import { FontAwesome6, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/ui/AppText';
 import { BackButton } from '@/components/ui/BackButton';
 import { Button } from '@/components/ui/Button';
+import { ConfettiBurst } from '@/components/ui/ConfettiBurst';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Pressable3D } from '@/components/ui/Pressable3D';
 import { useT, type Language } from '@/i18n';
@@ -20,12 +21,17 @@ import { colors, radii, spacing, typography } from '@/theme';
 import { usePalette, useThemedStyles, type Palette } from '@/theme/appearance';
 import type { CountryCode, Gender, LearnerExperience, LearnerLevel, LearningFocus, LearningGoal, LevelSource, NativeLanguage, ReferralSource } from '@/types';
 
-import { BirthDateField, type BirthParts } from './BirthDateField';
-import { parseBirthDate } from './birthDate';
+import { usePath } from '../path/usePath';
+import { formatTime, useRemindersStore, type ReminderTime } from '../reminders/remindersStore';
+import { requestReminderPermission } from '../reminders/scheduler';
+import { openConversation } from '../scenarios/navigation';
+import { BirthDateWheel } from './BirthDateWheel';
+import { defaultBirth, parseBirth, type BirthDate } from './birthDate';
 import { CountryPicker } from './CountryPicker';
+import { DailyGoalPicker } from './DailyGoalPicker';
+import { MascotBubble } from './MascotBubble';
 import { OptionCard } from './OptionCard';
 import {
-  DAILY,
   EXPERIENCES,
   FOCUS,
   GENDERS,
@@ -40,16 +46,33 @@ import {
 } from './options';
 import type { PlacementResult } from './placement/placement';
 import { PlacementTest } from './placement/PlacementTest';
+import { PlanReveal } from './PlanReveal';
 import { ProgressSegments } from './ProgressSegments';
+import { ReminderStep } from './ReminderStep';
 import { Reveal } from './Reveal';
-import { StepHero } from './StepHero';
 
 const SOURCE_ICON_SIZE = 26;
 
 /** Long enough to see the choice light up, short enough to feel instant. */
 const AUTO_ADVANCE_MS = 380;
+/** "Start my first conversation" waits this long at most for the answers to reach the server. */
+const SAVE_WAIT_MS = 4000;
 
-type StepId = 'study' | 'native' | 'name' | 'gender' | 'country' | 'birth' | 'source' | 'experience' | 'level' | 'goals' | 'focus' | 'daily' | 'plan';
+type StepId =
+  | 'study'
+  | 'native'
+  | 'name'
+  | 'gender'
+  | 'country'
+  | 'birth'
+  | 'source'
+  | 'experience'
+  | 'level'
+  | 'goals'
+  | 'focus'
+  | 'daily'
+  | 'reminder'
+  | 'plan';
 
 const STEPS: readonly { id: StepId; emoji: string }[] = [
   { id: 'study', emoji: '💬' },
@@ -64,14 +87,24 @@ const STEPS: readonly { id: StepId; emoji: string }[] = [
   { id: 'goals', emoji: '🧭' },
   { id: 'focus', emoji: '🎯' },
   { id: 'daily', emoji: '🔥' },
+  { id: 'reminder', emoji: '🔔' },
   { id: 'plan', emoji: '🎉' },
 ];
+
+/** A short line SOBO says before some questions, so the sign-up feels like a conversation. */
+const LEADS: Partial<Record<StepId, 'onb.lead.gender' | 'onb.lead.experience' | 'onb.lead.daily' | 'onb.lead.reminder'>> = {
+  gender: 'onb.lead.gender',
+  experience: 'onb.lead.experience',
+  daily: 'onb.lead.daily',
+  reminder: 'onb.lead.reminder',
+};
 
 export function OnboardingScreen() {
   const home = usePalette();
   const styles = useThemedStyles(createStyles);
   const t = useT();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const initialName = useUserStore((state) => state.name);
   const completeOnboarding = useUserStore((state) => state.completeOnboarding);
   const setStudyLanguage = useSettingsStore((state) => state.setStudyLanguage);
@@ -85,7 +118,9 @@ export function OnboardingScreen() {
   const [name, setName] = useState(initialName);
   const [gender, setGender] = useState<Gender | null>(null);
   const [country, setCountry] = useState<CountryCode | null>(null);
-  const [birth, setBirth] = useState<BirthParts>({ day: '', month: '', year: '' });
+  const [birth, setBirth] = useState<BirthDate>(defaultBirth);
+  /** The wheels start on a placeholder date; it only counts once the learner has turned one. */
+  const [birthTouched, setBirthTouched] = useState(false);
   const [source, setSource] = useState<ReferralSource | null>(null);
   const [experience, setExperience] = useState<LearnerExperience | null>(null);
   const [level, setLevel] = useState<LearnerLevel | null>(null);
@@ -95,30 +130,40 @@ export function OnboardingScreen() {
   const [goals, setGoals] = useState<LearningGoal[]>([]);
   const [focus, setFocus] = useState<LearningFocus[]>([]);
   const [daily, setDaily] = useState<number>(10);
+  const [reminderTime, setReminderTime] = useState<ReminderTime>(() => useRemindersStore.getState().time);
+  /** Whether the learner turned reminders on at the reminder step; null until they answer. */
+  const [remindersOn, setRemindersOn] = useState<boolean | null>(null);
+  const [planReady, setPlanReady] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   /** Pending move to the next step after a one-tap answer (see `autoAdvance`). */
   const autoAdvanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
 
   // Someone who never studied the language is a beginner; asking them to test or rate themselves is noise.
   const steps = useMemo(() => STEPS.filter(({ id }) => id !== 'level' || experience !== 'none'), [experience]);
-  const parsedBirth = useMemo(() => parseBirthDate(birth.day, birth.month, birth.year), [birth]);
+  const parsedBirth = useMemo(() => parseBirth(birth), [birth]);
+  const stages = usePath();
+  const firstStage = stages.find((stage) => stage.status === 'open') ?? stages[0];
   const current = steps[step];
   const direction = forward ? 'forward' : 'back';
   const isLast = step === steps.length - 1;
+  const trimmedName = name.trim();
 
   const canContinue = {
     study: study !== null,
     native: native !== null,
-    name: name.trim().length >= 2,
+    name: trimmedName.length >= 2,
     gender: gender !== null,
     country: country !== null,
-    birth: parsedBirth !== null,
+    birth: birthTouched && parsedBirth !== null,
     source: source !== null,
     experience: experience !== null,
     level: level !== null,
     goals: goals.length > 0,
     focus: focus.length > 0,
     daily: true,
-    plan: true,
+    reminder: true,
+    plan: planReady,
   }[current.id];
 
   // The back button gives its own tap feedback; Android's hardware back needs none.
@@ -129,6 +174,8 @@ export function OnboardingScreen() {
       router.back();
       return;
     }
+    // Coming back to the plan builds it again.
+    setPlanReady(false);
     setForward(false);
     setStep((value) => value - 1);
   }, [step]);
@@ -171,12 +218,20 @@ export function OnboardingScreen() {
       advance();
       return;
     }
-    if (!study || !native || !gender || !country || !level || !levelSource || !experience || !parsedBirth || !source) return;
+    void finish(false);
+  };
+
+  /**
+   * Saves the answers and leaves for home, or straight into the first conversation. That one waits
+   * (briefly) for the server to have the profile, so the tutor already knows the learner's level.
+   */
+  const finish = async (startFirst: boolean) => {
+    if (finishing || !study || !native || !gender || !country || !level || !levelSource || !experience || !parsedBirth || !source) return;
     haptics.success();
     const answers = {
       studyLanguage: study,
       nativeLanguage: native,
-      name: name.trim(),
+      name: trimmedName,
       gender,
       country,
       birthDate: parsedBirth.iso,
@@ -189,9 +244,35 @@ export function OnboardingScreen() {
       dailyGoalMinutes: daily,
     };
     completeOnboarding(answers);
-    void pushOnboarding(answers, source);
+    const saving = pushOnboarding(answers, source);
+    const scenarioId = startFirst ? firstStage?.scenario.id : undefined;
+    if (scenarioId) {
+      setFinishing(true);
+      await Promise.race([saving, new Promise((resolve) => setTimeout(resolve, SAVE_WAIT_MS))]);
+    }
     router.replace('/home');
+    if (scenarioId) openConversation(scenarioId);
   };
+
+  /** Keeps the chosen time either way, so turning reminders on later uses it. */
+  const answerReminders = (enable: boolean) => {
+    const reminders = useRemindersStore.getState();
+    reminders.setTime(reminderTime);
+    setRemindersOn(enable);
+    if (enable) {
+      haptics.success();
+      reminders.setEnabled(true);
+      // Asked here, where the learner just chose a time, so the home screen does not ask again.
+      reminders.markPrompted();
+      void requestReminderPermission();
+    }
+    advance();
+  };
+
+  const onPlanReady = useCallback(() => {
+    setPlanReady(true);
+    haptics.celebrate();
+  }, []);
 
   // Applied at once, so the next steps already name the right tutor and language.
   const chooseStudy = (language: StudyLanguage) => {
@@ -258,16 +339,10 @@ export function OnboardingScreen() {
     autoAdvance();
   };
 
-  const chooseDaily = (minutes: number) => {
-    setDaily(minutes);
-    autoAdvance();
-  };
-
-  // The date is complete once a valid four-digit year is in; nothing is left to confirm.
-  const changeBirth = (value: BirthParts) => {
+  // A wheel never knows when the learner is done, so the date waits for "Continue".
+  const changeBirth = (value: BirthDate) => {
     setBirth(value);
-    if (value.year.length === 4 && parseBirthDate(value.day, value.month, value.year)) autoAdvance();
-    else cancelAutoAdvance();
+    setBirthTouched(true);
   };
 
   const finishPlacement = (result: PlacementResult) => {
@@ -293,42 +368,26 @@ export function OnboardingScreen() {
         <ProgressSegments count={steps.length} step={step} />
       </View>
 
+      {/* SOBO asks every question; it stays mounted across steps, so the mascot never reloads. */}
+      <View style={styles.mascot}>
+        <MascotBubble
+          emoji={current.emoji}
+          lead={LEADS[current.id] ? t(LEADS[current.id]!, { name: trimmedName }) : undefined}
+          text={current.id === 'plan' ? (planReady ? t('onb.plan.ready', { name: trimmedName }) : t('onb.plan.building')) : t(`onb.${current.id}.title`)}
+          note={current.id === 'plan' ? (planReady ? t('onb.plan.subtitle') : undefined) : t(`onb.${current.id}.subtitle`)}
+          cheer={current.id === 'plan' && planReady}
+        />
+      </View>
+
       {current.id === 'country' ? (
         <View key="country" style={styles.countryStep}>
-          <View style={styles.heading}>
-            <Reveal index={0} direction={direction}>
-              <AppText variant="title" style={styles.center} accessibilityRole="header">
-                {t('onb.country.title')}
-              </AppText>
-            </Reveal>
-            <Reveal index={1} direction={direction}>
-              <AppText variant="body" color={home.textSecondary} style={styles.center}>
-                {t('onb.country.subtitle')}
-              </AppText>
-            </Reveal>
-          </View>
-          <Reveal index={2} style={styles.countryPicker}>
+          <Reveal index={0} direction={direction} style={styles.countryPicker}>
             <CountryPicker value={country} onChange={chooseCountry} />
           </Reveal>
         </View>
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-          <StepHero emoji={current.emoji} />
-
+        <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
           <View key={current.id} style={styles.step}>
-            <View style={styles.heading}>
-              <Reveal index={0} direction={direction}>
-                <AppText variant="title" style={styles.center} accessibilityRole="header">
-                  {t(`onb.${current.id}.title`)}
-                </AppText>
-              </Reveal>
-              <Reveal index={1} direction={direction}>
-                <AppText variant="body" color={home.textSecondary} style={styles.center}>
-                  {t(`onb.${current.id}.subtitle`)}
-                </AppText>
-              </Reveal>
-            </View>
-
             <View style={styles.body}>
               {current.id === 'study'
                 ? STUDY_OPTIONS.map(({ id, emoji }, index) => (
@@ -399,7 +458,7 @@ export function OnboardingScreen() {
 
               {current.id === 'birth' ? (
                 <Reveal index={2}>
-                  <BirthDateField value={birth} onChange={changeBirth} parsed={parsedBirth} />
+                  <BirthDateWheel value={birth} onChange={changeBirth} touched={birthTouched} />
                 </Reveal>
               ) : null}
 
@@ -501,24 +560,24 @@ export function OnboardingScreen() {
               ) : null}
 
               {current.id === 'daily' ? (
-                <View style={styles.grid}>
-                  {DAILY.map(({ minutes, emoji }, index) => (
-                    <Reveal key={minutes} index={2 + index} style={styles.cell}>
-                      <OptionCard
-                        tile
-                        emoji={emoji}
-                        title={t('common.minutes', { n: minutes })}
-                        description={t(`onb.daily.${minutes}`)}
-                        selected={daily === minutes}
-                        onPress={() => chooseDaily(minutes)}
-                      />
-                    </Reveal>
-                  ))}
-                </View>
+                <Reveal index={2}>
+                  <DailyGoalPicker
+                    value={daily}
+                    onChange={setDaily}
+                    // The wheel opens under the grid: bring it into view once it has room.
+                    onExpand={() => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 350)}
+                  />
+                </Reveal>
+              ) : null}
+
+              {current.id === 'reminder' ? (
+                <Reveal index={2}>
+                  <ReminderStep time={reminderTime} onChange={setReminderTime} name={trimmedName} dailyMinutes={daily} />
+                </Reveal>
               ) : null}
 
               {current.id === 'plan' && study && level ? (
-                <Reveal index={2}>
+                <PlanReveal onReady={onPlanReady}>
                   <View style={styles.plan}>
                     <PlanRow emoji={STUDY_OPTIONS.find(({ id }) => id === study)?.emoji ?? '🗣️'} label={t('onb.plan.language')} value={t(`study.${study}`)} />
                     {native ? (
@@ -531,10 +590,15 @@ export function OnboardingScreen() {
                       note={levelSource === 'placement' && placement ? t('onb.plan.tested', { n: placement.score }) : undefined}
                     />
                     <PlanRow emoji="🔥" label={t('onb.plan.daily')} value={t('common.minutes', { n: daily })} />
+                    <PlanRow
+                      emoji="🔔"
+                      label={t('onb.plan.reminder')}
+                      value={remindersOn ? formatTime(reminderTime) : t('onb.plan.reminderOff')}
+                    />
                     <PlanRow emoji="🧭" label={t('onb.plan.goals')} value={goals.map((goal) => t(`onb.goal.${goal}`)).join(', ')} />
                     <PlanRow emoji="🎯" label={t('onb.plan.focus')} value={focus.map((item) => t(`onb.focus.${item}`)).join(', ')} last />
                   </View>
-                </Reveal>
+                </PlanReveal>
               ) : null}
             </View>
           </View>
@@ -542,14 +606,36 @@ export function OnboardingScreen() {
       )}
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
-        <Button
-          title={isLast ? t('onb.finish') : t('onb.continue')}
-          icon={isLast ? 'rocket' : 'arrow-forward'}
-          iconPosition="right"
-          disabled={!canContinue}
-          onPress={goNext}
-        />
+        {current.id === 'reminder' ? (
+          <>
+            <Button title={t('onb.reminder.enable')} icon="notifications" onPress={() => answerReminders(true)} />
+            <Button title={t('onb.reminder.skip')} variant="soft" onPress={() => answerReminders(false)} />
+          </>
+        ) : isLast && firstStage ? (
+          // The first conversation right away: the app's real value, before anything else.
+          <>
+            <Button
+              title={t('onb.startFirst')}
+              icon="mic"
+              iconPosition="right"
+              loading={finishing}
+              disabled={!canContinue}
+              onPress={() => void finish(true)}
+            />
+            <Button title={t('onb.toHome')} variant="soft" disabled={!canContinue || finishing} onPress={() => void finish(false)} />
+          </>
+        ) : (
+          <Button
+            title={isLast ? t('onb.finish') : t('onb.continue')}
+            icon={isLast ? 'rocket' : 'arrow-forward'}
+            iconPosition="right"
+            disabled={!canContinue}
+            onPress={goNext}
+          />
+        )}
       </View>
+
+      {current.id === 'plan' && planReady ? <ConfettiBurst origin={{ x: width / 2, y: insets.top + 140 }} /> : null}
     </KeyboardAvoidingView>
   );
 }
@@ -704,12 +790,11 @@ const createStyles = (home: Palette) =>
       gap: spacing.md,
       paddingHorizontal: spacing.xl,
     },
-    scroll: { flexGrow: 1, gap: spacing.xxl, paddingHorizontal: spacing.xl, paddingTop: spacing.xxl, paddingBottom: spacing.xl },
+    mascot: { paddingHorizontal: spacing.xl, paddingTop: spacing.lg },
+    scroll: { flexGrow: 1, gap: spacing.xxl, paddingHorizontal: spacing.xl, paddingTop: spacing.xl, paddingBottom: spacing.xl },
     step: { gap: spacing.xxl },
     countryStep: { flex: 1, gap: spacing.lg, paddingHorizontal: spacing.xl, paddingTop: spacing.lg },
     countryPicker: { flex: 1 },
-    heading: { gap: spacing.sm },
-    center: { textAlign: 'center' },
     body: { gap: spacing.md },
     nameInput: {
       ...typography.heading,
@@ -775,7 +860,7 @@ const createStyles = (home: Palette) =>
     planIcon: { width: 44, height: 44, borderRadius: radii.md, alignItems: 'center', justifyContent: 'center', backgroundColor: home.primaryTint },
     planEmoji: { fontSize: 22, lineHeight: 28 },
     planNote: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radii.pill },
-    footer: { paddingHorizontal: spacing.xl, paddingTop: spacing.md },
+    footer: { gap: spacing.sm, paddingHorizontal: spacing.xl, paddingTop: spacing.md },
     explain: {
       gap: spacing.md,
       padding: spacing.lg,
