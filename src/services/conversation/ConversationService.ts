@@ -8,7 +8,12 @@ export type ConversationEvent =
   | { type: 'learnerMessage'; text: string }
   | { type: 'error'; message: string }
   /** A single turn failed; the conversation goes on. */
-  | { type: 'notice'; code: NoticeCode };
+  | { type: 'notice'; code: NoticeCode }
+  /**
+   * The conversation became a live call (`on`), or the call ended and it goes on turn by turn. On a
+   * call the session plays the tutor's voice and keeps the microphone open itself.
+   */
+  | { type: 'live'; on: boolean };
 
 /** One spoken turn captured from the microphone. */
 export interface RecordedAudio {
@@ -19,9 +24,10 @@ export interface RecordedAudio {
 /**
  * `slow`: the reply is taking unusually long, still waiting. `busy`: the server is still finishing the
  * previous turn (usually after a timeout), so this one was not taken. `reconnecting`: the connection
- * dropped before the reply came, and the turn is being sent again.
+ * dropped before the reply came, and the turn is being sent again. `liveLost`: the live call could not
+ * be kept, and the conversation goes on turn by turn.
  */
-export type NoticeCode = 'turnFailed' | 'network' | 'quota' | 'slow' | 'busy' | 'reconnecting';
+export type NoticeCode = 'turnFailed' | 'network' | 'quota' | 'slow' | 'busy' | 'reconnecting' | 'liveLost';
 
 /** Why `connect()` failed, so the UI only blames the connection when the connection is at fault. */
 export class ConnectError extends Error {
@@ -64,6 +70,10 @@ export interface ConversationSession {
    * after it failed to arrive. Resolves to a playable URL, or null when there is still none.
    */
   fetchVoice?(turnId: number, text: string): Promise<string | null>;
+  /** Live calls: the mic button. Stops the tutor mid-line; otherwise turns the microphone off or on. */
+  tapLive?(): void;
+  /** Live calls: keeps the microphone closed while the learner is busy elsewhere (keyboard, a sheet). */
+  holdLive?(held: boolean): void;
   /** Releases all resources. Safe to call multiple times. */
   dispose(): void;
 }

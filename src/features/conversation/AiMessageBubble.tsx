@@ -27,7 +27,7 @@ interface AiMessageBubbleProps {
   speaking: boolean;
   /** The tutor is preparing a reply and nothing of it has arrived yet. */
   thinking?: boolean;
-  /** Plays the line again. */
+  /** Plays the line again. Without it (a live call, which cannot replay) there is no speaker button. */
   onReplay?: () => void;
   /** A word of the line was tapped (to translate and save it). */
   onWordPress?: (word: string) => void;
@@ -118,22 +118,24 @@ export function AiMessageBubble({ message, speaking, thinking = false, onReplay,
           ) : null}
         </View>
 
-        <View style={styles.speakerWrap}>
-          <Animated.View pointerEvents="none" style={[styles.ring, ring]} />
-          <Pressable3D
-            accessibilityRole="button"
-            accessibilityLabel={t('conversation.replay')}
-            disabled={!message || streaming || waiting}
-            onPress={onReplay}
-            edgeColor="#1A84BF"
-            depth={4}
-            radius={SPEAKER / 2}
-            style={[styles.speaker, (!message || streaming || waiting) && styles.speakerOff]}
-            faceStyle={styles.speakerFace}
-          >
-            <Ionicons name={speaking ? 'volume-high' : 'volume-medium'} size={24} color={colors.onPrimary} />
-          </Pressable3D>
-        </View>
+        {onReplay ? (
+          <View style={styles.speakerWrap}>
+            <Animated.View pointerEvents="none" style={[styles.ring, ring]} />
+            <Pressable3D
+              accessibilityRole="button"
+              accessibilityLabel={t('conversation.replay')}
+              disabled={!message || streaming || waiting}
+              onPress={onReplay}
+              edgeColor="#1A84BF"
+              depth={4}
+              radius={SPEAKER / 2}
+              style={[styles.speaker, (!message || streaming || waiting) && styles.speakerOff]}
+              faceStyle={styles.speakerFace}
+            >
+              <Ionicons name={speaking ? 'volume-high' : 'volume-medium'} size={24} color={colors.onPrimary} />
+            </Pressable3D>
+          </View>
+        ) : null}
       </View>
       {/* Drawn over the card's top border, so the rim runs around the tail without a seam. */}
       <View style={themed.tail} />

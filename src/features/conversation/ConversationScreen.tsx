@@ -32,6 +32,7 @@ import { HintCard } from './HintCard';
 import { NoticeBanner } from './NoticeBanner';
 import { TextComposer } from './TextComposer';
 import { useConversation } from './useConversation';
+import { useLiveVoice } from './useLiveVoice';
 import { UserTranscript } from './UserTranscript';
 import { useTutorVoice } from './useTutorVoice';
 import { useVoiceTurn } from './useVoiceTurn';
@@ -50,7 +51,7 @@ export function ConversationScreen({ scenario }: ConversationScreenProps) {
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
   const conversation = useConversation(scenario);
-  const { status, voiceState, message, hint, finishing } = conversation;
+  const { status, voiceState, message, hint, finishing, live } = conversation;
   const [keyboardMode, setKeyboardMode] = useState(false);
   const [wordRequest, setWordRequest] = useState<WordRequest | null>(null);
   const savedWords = useSavedWords();
@@ -69,6 +70,8 @@ export function ConversationScreen({ scenario }: ConversationScreenProps) {
   const lipSync = useLipSync();
   const voice = useVoiceTurn(conversation, voiceState);
   const { listenAfterTutor } = voice;
+  // A live call plays the tutor and keeps the mic open itself; the turn-by-turn voice hooks stay idle.
+  const liveVoice = useLiveVoice(live, voiceState, lipSync);
   const { showNotice } = conversation;
 
   /**
@@ -91,9 +94,18 @@ export function ConversationScreen({ scenario }: ConversationScreenProps) {
   });
   // Listening and thinking come from the session; otherwise what the learner sees is what the voice is
   // actually doing, not the session's estimate of how long a line takes to say.
-  const shownState: VoiceState =
-    voiceState === 'listening' || voiceState === 'thinking' ? voiceState : tutor.speaking ? 'speaking' : tutor.preparing ? 'thinking' : 'idle';
+  // A live call reports what its audio is really doing.
+  const shownState: VoiceState = live
+    ? voiceState
+    : voiceState === 'listening' || voiceState === 'thinking'
+      ? voiceState
+      : tutor.speaking
+        ? 'speaking'
+        : tutor.preparing
+          ? 'thinking'
+          : 'idle';
   const waving = shownState === 'listening' || shownState === 'speaking';
+  const micLevel = live ? liveVoice.micLevel : voice.level;
 
   const navigation = useNavigation();
   /** Set once the screen is allowed to close without asking again (result shown, or the user said No). */
@@ -139,8 +151,13 @@ export function ConversationScreen({ scenario }: ConversationScreenProps) {
 
   const sheetOpen = wordRequest !== null || exitPromptOpen;
   useEffect(() => {
-    handsFreeGate.current = { on: handsFree && !keyboardMode && status === 'ready' && !finishing, blocked: sheetOpen };
+    handsFreeGate.current = { on: handsFree && !live && !keyboardMode && status === 'ready' && !finishing, blocked: sheetOpen };
   });
+  // On a call the mic stays shut while the learner types or reads a sheet, so the room is not taken for an answer.
+  const { holdLive } = conversation;
+  useEffect(() => {
+    if (live) holdLive(keyboardMode || sheetOpen);
+  }, [live, keyboardMode, sheetOpen, holdLive]);
   // The sheet is gone and the tutor finished while it was up: the learner's turn now.
   useEffect(() => {
     if (sheetOpen || !owedTurn.current) return;
@@ -183,14 +200,14 @@ export function ConversationScreen({ scenario }: ConversationScreenProps) {
   const handleWordPress = useCallback(
     (word: string) => {
       haptics.selection();
-      // Looking a word up is not an answer: the mic waits until the sheet is closed.
-      if (voiceState === 'listening') {
+      // Looking a word up is not an answer: the mic waits until the sheet is closed (a call holds it itself).
+      if (!live && voiceState === 'listening') {
         owedTurn.current = true;
         void stopVoice();
       }
       setWordRequest({ word, sentence: sentenceOf(messageText, word) });
     },
-    [messageText, voiceState, stopVoice],
+    [messageText, voiceState, stopVoice, live],
   );
 
   const replayLine = tutor.replay;
@@ -227,7 +244,7 @@ export function ConversationScreen({ scenario }: ConversationScreenProps) {
           onFinish={status === 'ready' ? handleFinish : undefined}
           finishing={finishing}
           right={
-            status === 'ready' ? (
+            status === 'ready' && !live ? (
               <GlassButton
                 icon={handsFree ? 'infinite' : 'infinite-outline'}
                 label={t('conversation.handsFree')}
@@ -258,7 +275,7 @@ export function ConversationScreen({ scenario }: ConversationScreenProps) {
                 message={message}
                 speaking={shownState === 'speaking'}
                 thinking={voiceState === 'thinking'}
-                onReplay={handleReplay}
+                onReplay={live ? undefined : handleReplay}
                 onWordPress={handleWordPress}
                 savedWords={savedWords}
                 showTip={!tipSeen}
@@ -281,14 +298,14 @@ export function ConversationScreen({ scenario }: ConversationScreenProps) {
             ) : (
               <View style={styles.controls}>
                 <View style={styles.micRow}>
-                  <WaveBars active={waving} level={shownState === 'speaking' ? lipSync.face.energy : voice.level} />
+                  <WaveBars active={waving} level={shownState === 'speaking' ? lipSync.face.energy : micLevel} />
                   <VoiceOrb
                     state={voiceState}
-                    onPress={voice.toggle}
-                    level={voice.level}
-                    accessibilityLabel={t(`voiceButton.${shownState}`)}
+                    onPress={live ? conversation.tapLive : voice.toggle}
+                    level={micLevel}
+                    accessibilityLabel={t(live && shownState === 'listening' ? 'voiceButton.mute' : `voiceButton.${shownState}`)}
                   />
-                  <WaveBars active={waving} mirrored level={shownState === 'speaking' ? lipSync.face.energy : voice.level} />
+                  <WaveBars active={waving} mirrored level={shownState === 'speaking' ? lipSync.face.energy : micLevel} />
                 </View>
                 <AppText variant="bodyStrong" color={home.textSecondary} accessibilityLiveRegion="polite">
                   {t(`voice.${shownState}`)}

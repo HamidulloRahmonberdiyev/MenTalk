@@ -244,10 +244,32 @@ export interface ApiTurn {
 }
 
 /**
+ * What the app needs to open a Gemini Live call itself: a one-call token with the setup locked into it,
+ * the same setup to send, and what to say for the learner so the tutor speaks first (null when the
+ * call resumes where it was).
+ */
+export interface ApiLiveGrant {
+  token: string;
+  url: string;
+  /** ISO time after which the token no longer works, not even to resume the call. */
+  expires_at: string;
+  setup: Record<string, unknown>;
+  opening: string | null;
+}
+
+/** One exchange of a live call as heard: what the learner said (if anything) and the tutor's line. */
+export interface ApiLiveExchange {
+  client_id: string;
+  learner?: string;
+  tutor?: string;
+}
+
+/**
  * A started conversation. Asked with `deferOpening`, the server answers at once with the conversation
  * only and the tutor's first line is streamed (`opening`); an older server still sends that line here.
+ * `mode` "live" (only when the app asked for it): `live` holds the call to open instead.
  */
-export type ApiStartedConversation = { conversation_id: number } & Partial<ApiTurn>;
+export type ApiStartedConversation = { conversation_id: number; mode?: 'classic' | 'live'; live?: ApiLiveGrant } & Partial<ApiTurn>;
 
 /** A tutor line's voice, made again after it failed to arrive the first time. */
 export interface ApiSpeech {
@@ -493,9 +515,10 @@ export const endpoints = {
 
   /** Creates the conversation without waiting for the model; its first line is then streamed with `opening`. */
   /** `voice`: a tutor voice id, or null for the language's default (so is one the server no longer has). */
-  startConversation: (scenarioId: string, targetLanguage: StudyLanguage, tone: TutorTone, voice: number | null, signal?: AbortSignal) =>
+  /** `live`: this app can hold a Gemini Live call; the server decides (`mode`) whether it gets one. */
+  startConversation: (scenarioId: string, targetLanguage: StudyLanguage, tone: TutorTone, voice: number | null, live: boolean, signal?: AbortSignal) =>
     api<ApiStartedConversation>('POST', '/conversations', {
-      body: { scenario_id: scenarioId, target_language: targetLanguage, tone, defer_opening: true, voice },
+      body: { scenario_id: scenarioId, target_language: targetLanguage, tone, defer_opening: true, voice, live },
       // An older server ignores `defer_opening` and writes the first line before it answers.
       timeoutMs: AI_TIMEOUT_MS,
       signal,
@@ -529,6 +552,15 @@ export const endpoints = {
       idempotent: true,
       signal,
     }),
+  /**
+   * A new token for a live call under way. `resumable`: the app holds Google's resumption handle, so the
+   * call goes on where it was. 503 `live_unavailable`: no more live calls now; go on the classic way.
+   */
+  liveSession: (conversationId: number, resumable: boolean) =>
+    api<ApiLiveGrant>('POST', `/conversations/${conversationId}/live`, { body: { resumable }, timeoutMs: AI_TIMEOUT_MS }),
+  /** Stores what was said on the call. Each exchange is stored once by its `client_id`, so resending is safe. */
+  liveTurns: (conversationId: number, turns: ApiLiveExchange[]) =>
+    api<{ stored: number }>('POST', `/conversations/${conversationId}/live/turns`, { body: { turns }, idempotent: true }),
   hint: (conversationId: number) =>
     api<{ hint: string }>('POST', `/conversations/${conversationId}/hint`, { timeoutMs: AI_TIMEOUT_MS, idempotent: true }),
   finish: (conversationId: number) =>

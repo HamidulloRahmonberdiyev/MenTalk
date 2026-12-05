@@ -53,6 +53,8 @@ export interface AiMessage {
    * whole reply would be. Played one after another; while `audioPending`, more may still come.
    */
   clips?: VoiceClip[];
+  /** Said on a live call, whose voice is played as it streams in: the screen never voices or replays it. */
+  live?: boolean;
 }
 
 /** One piece of a line's recording; `uri` null when it could not be made. */

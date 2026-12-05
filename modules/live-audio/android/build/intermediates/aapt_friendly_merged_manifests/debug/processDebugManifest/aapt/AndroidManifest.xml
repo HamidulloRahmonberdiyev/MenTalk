@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="expo.modules.liveaudio" >
+
+    <uses-sdk android:minSdkVersion="24" />
+    <!-- Microphone for the call; the app asks for it at runtime before a call starts. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Communication mode and routing the call to the speaker or a headset. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+</manifest>

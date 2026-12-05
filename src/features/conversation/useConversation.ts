@@ -73,6 +73,8 @@ export function useConversation(scenario: Scenario) {
   const [hint, setHint] = useState<HintState>(HIDDEN_HINT);
   const [finishing, setFinishing] = useState(false);
   const [notice, setNotice] = useState<{ code: ScreenNotice; id: number } | null>(null);
+  /** The conversation is a live call: the session plays the tutor and keeps the microphone open itself. */
+  const [live, setLive] = useState(false);
   const tone = useSettingsStore(activeTutorTone);
 
   useEffect(() => {
@@ -91,6 +93,8 @@ export function useConversation(scenario: Scenario) {
           break;
         case 'learnerMessage':
           setLearnerText(event.text);
+          // On a call the learner just speaks; no turn is submitted.
+          if (greetedRef.current) answeredRef.current = true;
           break;
         case 'aiMessage':
           greetedRef.current = true;
@@ -103,6 +107,9 @@ export function useConversation(scenario: Scenario) {
         case 'error':
           setErrorMessage(event.message);
           setStatus('error');
+          break;
+        case 'live':
+          setLive(event.on);
           break;
       }
     });
@@ -130,6 +137,7 @@ export function useConversation(scenario: Scenario) {
     setMessage(null);
     setLearnerText(null);
     setHint(HIDDEN_HINT);
+    setLive(false);
     setAttempt((value) => value + 1);
   }, []);
 
@@ -150,6 +158,8 @@ export function useConversation(scenario: Scenario) {
   const sendAudio = useCallback((audio: RecordedAudio) => sessionRef.current?.sendAudio(audio), []);
   const cancelListening = useCallback(() => sessionRef.current?.cancelListening(), []);
   const sendText = useCallback((text: string) => sessionRef.current?.sendText(text), []);
+  const tapLive = useCallback(() => sessionRef.current?.tapLive?.(), []);
+  const holdLive = useCallback((held: boolean) => sessionRef.current?.holdLive?.(held), []);
 
   const fetchVoice = useCallback(
     async (turnId: number, text: string) => (await sessionRef.current?.fetchVoice?.(turnId, text)) ?? null,
@@ -209,6 +219,9 @@ export function useConversation(scenario: Scenario) {
     cancelListening,
     toggleHint,
     finish,
+    live,
+    tapLive,
+    holdLive,
     /** Set when the tutor speaks with the server's voice: a missing voice is asked for again with it. */
     fetchVoice: conversationService.serverVoiced ? fetchVoice : undefined,
   };

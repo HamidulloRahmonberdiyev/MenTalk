@@ -1,5 +1,6 @@
 import {
   endpoints,
+  type ApiLiveGrant,
   type ApiResult,
   type ApiStartedConversation,
   type ApiTurn,
@@ -10,6 +11,7 @@ import { ApiError, NetworkError } from '@/services/api/http';
 import { StreamUnsupportedError } from '@/services/api/stream';
 import { readBase64 } from '@/services/gemini/audioFiles';
 import type { StudyLanguage } from '@/services/learning';
+import { LiveCall } from '@/services/live/LiveCall';
 import type { AiMessage, ConversationResult, LearnerProfile, Mistake, Scenario, TutorEmotion, TutorTone, VoiceState } from '@/types';
 
 import {
@@ -125,6 +127,8 @@ class ApiSession implements ConversationSession {
   private disposed = false;
   /** Cancels the request of the turn in flight when a newer turn starts or the screen closes. */
   private inFlight: AbortController | null = null;
+  /** The conversation is a Gemini Live call (the server switched it on); null: turn by turn. */
+  private live: LiveCall | null = null;
 
   constructor(
     private readonly scenario: Scenario,
@@ -148,18 +152,23 @@ class ApiSession implements ConversationSession {
   /**
    * Creates the conversation (no model involved, so it is quick) and resolves as soon as the tutor's
    * first words are on screen; the rest of the line streams in like any reply. Fails only when the
-   * conversation could not start or the first line never came.
+   * conversation could not start or the first line never came. A live call resolves once it is open;
+   * the tutor then opens the conversation by voice.
    */
   async connect(): Promise<void> {
     this.setState('thinking');
     let started: ApiStartedConversation;
     try {
-      started = await endpoints.startConversation(this.scenario.id, this.language, this.tone, this.voiceId);
+      started = await endpoints.startConversation(this.scenario.id, this.language, this.tone, this.voiceId, LiveCall.available);
     } catch (error) {
       if (!this.disposed) this.setState('idle');
       throw new ConnectError(noticeFor(error), error);
     }
     this.conversationId = started.conversation_id;
+
+    // A live call that cannot be held (no microphone, Google refused) leaves the conversation turn by turn.
+    if (started.mode === 'live' && started.live && (await this.startLive(started.live))) return;
+    if (this.disposed) return;
 
     // An older server wrote the first line before it answered.
     if (started.reply !== undefined) {
@@ -179,7 +188,7 @@ class ApiSession implements ConversationSession {
   }
 
   startListening(): void {
-    if (this.state === 'thinking') return;
+    if (this.live || this.state === 'thinking') return;
     this.clearSpeakingTimer();
     this.setState('listening');
   }
@@ -189,27 +198,38 @@ class ApiSession implements ConversationSession {
   }
 
   cancelListening(): void {
-    if (this.state === 'listening') this.setState('idle');
+    if (!this.live && this.state === 'listening') this.setState('idle');
   }
 
   sendAudio(audio: RecordedAudio): void {
-    if (this.state !== 'listening') return;
+    if (this.live || this.state !== 'listening') return;
     void this.runTurn(async () => ({ audio: await readBase64(audio.uri), mime: RECORDING_MIME }));
   }
 
   sendText(text: string): void {
     const clean = text.trim();
-    if (!clean || this.state === 'thinking') return;
+    if (!clean) return;
+    if (this.live) {
+      this.live.sendText(clean);
+      return;
+    }
+    if (this.state === 'thinking') return;
     void this.runTurn(async () => ({ text: clean }));
   }
 
   async requestHint(): Promise<string> {
+    // The hint follows the conversation stored on the server: on a call, store what was just said first.
+    await this.live?.flush().catch(() => undefined);
     return (await endpoints.hint(this.requireId())).hint;
   }
 
   async end(): Promise<ConversationResult> {
     this.turn += 1;
     this.clearSpeakingTimer();
+    const call = this.live;
+    this.live = null;
+    // The evaluation reads the stored conversation: the whole call has to be there.
+    await call?.end();
     const durationSec = Math.round((Date.now() - this.startedAt) / 1000);
     return toResult(this.scenario.id, this.language, durationSec, await endpoints.finish(this.requireId()));
   }
@@ -223,13 +243,56 @@ class ApiSession implements ConversationSession {
     }
   }
 
+  tapLive(): void {
+    this.live?.tap();
+  }
+
+  holdLive(held: boolean): void {
+    this.live?.hold(held);
+  }
+
   dispose(): void {
     this.disposed = true;
     this.turn += 1;
+    this.live?.dispose();
+    this.live = null;
     this.inFlight?.abort();
     this.clearSpeakingTimer();
     this.clearSlowTimer();
     this.listeners.clear();
+  }
+
+  /** Holds the conversation as a live call. False when the call cannot be held: it goes on turn by turn. */
+  private async startLive(grant: ApiLiveGrant): Promise<boolean> {
+    const call = new LiveCall({
+      conversationId: this.requireId(),
+      emit: (event) => {
+        if (this.live !== call) return;
+        if (event.type === 'state') this.state = event.state;
+        this.emit(event);
+      },
+      onLost: () => this.liveLost(call),
+    });
+    this.live = call;
+    try {
+      await call.start(grant);
+    } catch (error) {
+      if (__DEV__) console.warn('Live call could not start; going on turn by turn:', error);
+      if (this.live === call) this.live = null;
+      return false;
+    }
+    if (this.live !== call) return false;
+    this.emit({ type: 'live', on: true });
+    return true;
+  }
+
+  /** The call could not be kept: the conversation goes on turn by turn from where it was. */
+  private liveLost(call: LiveCall): void {
+    if (this.live !== call || this.disposed) return;
+    this.live = null;
+    this.emit({ type: 'live', on: false });
+    this.setState('idle');
+    this.emit({ type: 'notice', code: 'liveLost' });
   }
 
   private async runTurn(payload: () => Promise<TurnPayload>, hooks: TurnHooks = {}): Promise<void> {

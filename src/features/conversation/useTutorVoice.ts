@@ -447,8 +447,8 @@ export function useTutorVoice(message: AiMessage | null, voiceState: VoiceState,
   }, [stop]);
 
   useEffect(() => {
-    // Still being written: shown on screen, said once complete.
-    if (!message || message.streaming) return;
+    // Still being written: shown on screen, said once complete. A live call says its lines itself.
+    if (!message || message.streaming || message.live) return;
 
     // A voice waiting to be asked for again: the line is stored now (or nothing more will come).
     const pending = pendingRecovery.current;
@@ -478,7 +478,7 @@ export function useTutorVoice(message: AiMessage | null, voiceState: VoiceState,
   }, [voiceState, stop]);
 
   const replay = useCallback(() => {
-    if (message && !message.streaming) begin(message);
+    if (message && !message.streaming && !message.live) begin(message);
   }, [message, begin]);
 
   return { speaking: phase === 'speaking', preparing: phase === 'preparing', replay };

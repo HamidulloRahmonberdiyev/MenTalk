@@ -52,14 +52,17 @@ export function HomeScreen() {
     <View style={styles.root}>
       {/* One flat page now: the status bar follows the theme like on the other screens. */}
       <StatusBar style={home.statusBar} />
+      {/* Outside the scroll view, so the header stays in place while the page scrolls under it. */}
+      <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
+        <HomeHeader name={name} />
+      </View>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={refreshControl}
       >
         <Fragment key={version}>
-          <View style={[styles.top, { paddingTop: insets.top + spacing.sm }]}>
-            <HomeHeader name={name} />
+          <View style={styles.top}>
             {/* Streak and today's goal on one ember card with the 3D calendar; the full calendar opens from it. */}
             <TodayPanel minutes={minutes} goalMinutes={goalMinutes} />
           </View>
@@ -94,9 +97,16 @@ const createStyles = (home: Palette) => StyleSheet.create({
   // A single flat page: the header sits on the page itself and every block below is a card on it.
   root: { flex: 1, backgroundColor: home.sheet },
   content: { flexGrow: 1 },
+  // Its bottom padding and the page's top padding add up to the gap the two had inside one scroll view.
+  header: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.sm,
+    backgroundColor: home.sheet,
+  },
   top: {
     gap: spacing.lg,
     paddingHorizontal: spacing.xl,
+    paddingTop: spacing.sm,
   },
   sheet: {
     flexGrow: 1,

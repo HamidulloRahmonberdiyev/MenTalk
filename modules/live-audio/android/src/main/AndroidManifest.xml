@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Microphone for the call; the app asks for it at runtime before a call starts. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- Communication mode and routing the call to the speaker or a headset. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+</manifest>

@@ -1,0 +1,15 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="expo.modules.liveaudio" >
+4
+5    <uses-sdk android:minSdkVersion="24" />
+6    <!-- Microphone for the call; the app asks for it at runtime before a call starts. -->
+7    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+7-->D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml:3:5-70
+7-->D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml:3:22-68
+8    <!-- Communication mode and routing the call to the speaker or a headset. -->
+9    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+9-->D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml:5:5-79
+9-->D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml:5:22-77
+10
+11</manifest>

@@ -1,0 +1,24 @@
+-- Merging decision tree log ---
+manifest
+ADDED from D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml:1:1-6:12
+INJECTED from D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml:1:1-6:12
+	package
+		INJECTED from D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml
+	xmlns:android
+		ADDED from D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml:1:11-69
+uses-permission#android.permission.RECORD_AUDIO
+ADDED from D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml:3:5-70
+	android:name
+		ADDED from D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml:3:22-68
+uses-permission#android.permission.MODIFY_AUDIO_SETTINGS
+ADDED from D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml:5:5-79
+	android:name
+		ADDED from D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml:5:22-77
+uses-sdk
+INJECTED from D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml
+INJECTED from D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from D:\govori\modules\live-audio\android\src\main\AndroidManifest.xml
