@@ -1,28 +1,19 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, {
-  cancelAnimation,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
 import { AppText } from '@/components/ui/AppText';
-import { CircularProgress } from '@/components/ui/CircularProgress';
-import { FireIcon } from '@/components/ui/FireIcon';
 import { Pressable3D } from '@/components/ui/Pressable3D';
-import { useT, type TranslationKey } from '@/i18n';
+import { useT } from '@/i18n';
 import { haptics } from '@/services/haptics';
 import { radii, spacing } from '@/theme';
 import { easing } from '@/theme/motion';
 
-import { useWeek, type WeekDay } from '../activity/useWeek';
+import { useWeek } from '../activity/useWeek';
 
 interface TodayPanelProps {
   minutes: number;
@@ -30,50 +21,48 @@ interface TodayPanelProps {
 }
 
 const RADIUS = 28;
-const RING = 66;
-const RING_STROKE = 9;
-const DOT = 32;
 const DEPTH = 6;
-const WHITE = '#FFFFFF';
-/** Deep green ink for the date on today's white chip. */
-const INK = '#2E7D00';
-/** Secondary text: a touch stronger than on the old violet, since white on lime has less contrast. */
-const SOFT = 'rgba(255, 255, 255, 0.92)';
-
-/** Duolingo-style lime: mask green at the top left into feather green; the same face in both looks. */
-const GRADIENT = ['#89E219', '#6ED40C', '#58CC02'] as const;
-/** The chunky darker lip the face rests on and presses down onto, like the feature cards below. */
-const EDGE = '#58A700';
-/** A crisp 1px drop under the white figures, so they stay legible on the bright green. */
-const LIFT = { textShadowColor: 'rgba(40, 110, 0, 0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 0 };
+/** Ember, as on the calendar card: the warm face the 3D calendar was drawn for. */
+const FACE = ['#FFB648', '#FF6B3D'] as const;
+const EDGE = '#C8481E';
+/** Browns on the white goal pill. */
+const INK = '#4A1D08';
+const INK_SOFT = '#7A3410';
+const TRACK = '#FFE1CC';
+const DONE = '#22B573';
+/** A short drop under the big white figure, so it stays crisp on the bright orange. */
+const LIFT = { textShadowColor: 'rgba(160, 50, 10, 0.25)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 0 };
+const CALENDAR_ART = require('@/assets/icons3d/calendar-card.png');
+const ART = 118;
 
 const clamp = (value: number) => Math.min(Math.max(value, 0), 1);
 
 /**
- * The learner's day at the top of home: today's goal ring and minutes, the streak beside them, a
- * progress bar and this week as seven days. The full calendar is a tap away.
+ * The top of home, in the same chunky gradient family as the cards below: the streak in big white
+ * figures, today's goal on a white pill with its bar, and the 3D calendar in the corner. A tap opens
+ * the full calendar.
  */
 export function TodayPanel({ minutes, goalMinutes }: TodayPanelProps) {
   const t = useT();
-  const week = useWeek();
+  const { streak } = useWeek();
   const progress = clamp(goalMinutes > 0 ? minutes / goalMinutes : 0);
-  const done = progress >= 1;
-  const left = Math.max(goalMinutes - minutes, 0);
-  const hot = week.streak > 0;
+  const done = goalMinutes > 0 && progress >= 1;
+  const hot = streak > 0;
+  const goalValue = `${minutes} / ${t('common.minutes', { n: goalMinutes })}`;
 
   const fill = useSharedValue(0);
   useEffect(() => {
     fill.set(withDelay(200, withTiming(progress, { duration: 900, easing: easing.out })));
   }, [fill, progress]);
-  // A short stub stays visible at 0%, so the bar reads as a bar and not an empty groove.
-  const bar = useAnimatedStyle(() => ({ width: `${Math.max(fill.get(), 0.06) * 100}%` }));
+  // A short stub stays visible at 0%, so the groove reads as a bar.
+  const bar = useAnimatedStyle(() => ({ width: `${Math.max(fill.get(), 0.05) * 100}%` }));
 
   return (
     <Pressable3D
       accessibilityRole="button"
       accessibilityLabel={[
+        hot ? `${t('home.stats.streak')}: ${streak} ${t('home.streakDays')}` : t('activity.card.noStreak'),
         `${t('home.goalTitle')}: ${minutes}/${goalMinutes} ${t('home.min')}`,
-        hot ? t('activity.card.streak', { n: week.streak }) : t('activity.card.noStreak'),
         t('activity.open'),
       ].join('. ')}
       onPress={() => {
@@ -84,231 +73,131 @@ export function TodayPanel({ minutes, goalMinutes }: TodayPanelProps) {
       depth={DEPTH}
       radius={RADIUS}
     >
-      <LinearGradient colors={GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 0.7, y: 1 }} style={styles.face}>
+      <LinearGradient colors={FACE} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.face}>
         <View pointerEvents="none" style={styles.orb} />
 
-        <View style={styles.top}>
-          <CircularProgress
-            value={progress}
-            size={RING}
-            strokeWidth={RING_STROKE}
-            color={WHITE}
-            trackColor="rgba(40, 110, 0, 0.28)"
-          >
-            {done ? (
-              <Ionicons name="checkmark" size={28} color={WHITE} />
-            ) : (
-              <AppText color={WHITE} style={[styles.percent, LIFT]}>{`${Math.round(progress * 100)}%`}</AppText>
-            )}
-          </CircularProgress>
+        <View style={styles.texts}>
+          <AppText color="rgba(255, 255, 255, 0.9)" style={styles.overline} numberOfLines={1}>
+            {t('home.stats.streak').toUpperCase()}
+          </AppText>
 
-          <View style={styles.texts}>
-            <View style={styles.titleRow}>
-              <MaterialCommunityIcons name="bullseye-arrow" size={17} color={WHITE} />
-              <AppText color={WHITE} style={[styles.title, LIFT]} numberOfLines={1}>
-                {t('home.goalTitle')}
-              </AppText>
-            </View>
-            <View style={styles.valueRow}>
-              <AppText color={WHITE} style={[styles.value, LIFT]}>
-                {minutes}
-              </AppText>
-              <AppText color={WHITE} style={[styles.valueOf, LIFT]} numberOfLines={1} adjustsFontSizeToFit>
-                / {goalMinutes} {t('home.min')}
-              </AppText>
-            </View>
-            <AppText color={SOFT} style={styles.hint} numberOfLines={1}>
-              {done ? t('home.goalDone') : t('home.goalLeft', { n: left })}
-            </AppText>
-          </View>
-
-          <View style={styles.divider} />
-
-          <View style={styles.streak}>
+          {hot ? (
             <View style={styles.streakRow}>
-              <FireIcon size={22} animated={hot} />
-              <AppText color={WHITE} style={[styles.streakNumber, LIFT]}>
-                {week.streak}
+              <AppText color="#FFFFFF" style={[styles.streakNumber, LIFT]}>
+                {streak}
+              </AppText>
+              <AppText color="#FFFFFF" style={styles.streakLabel} numberOfLines={1}>
+                {t('home.streakDays')}
               </AppText>
             </View>
-            <AppText color={SOFT} style={styles.streakLabel} numberOfLines={1}>
-              {t('home.streakDays')}
+          ) : (
+            <AppText color="#FFFFFF" style={[styles.noStreak, LIFT]} numberOfLines={2}>
+              {t('activity.card.noStreak')}
             </AppText>
+          )}
+
+          <View style={styles.pill}>
+            <View style={styles.pillRow}>
+              {/* Longer in Russian ("Сегодняшняя цель"): it shrinks a little rather than cut off. */}
+              <AppText
+                color={done ? DONE : INK_SOFT}
+                style={styles.pillLabel}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
+                {done ? t('home.goalDone') : t('home.goalTitle')}
+              </AppText>
+              <View style={styles.pillValue}>
+                {done ? <Ionicons name="checkmark-circle" size={14} color={DONE} /> : null}
+                <AppText color={INK} style={styles.pillValueText} numberOfLines={1}>
+                  {goalValue}
+                </AppText>
+              </View>
+            </View>
+            <View style={styles.track}>
+              <Animated.View style={[styles.fill, bar]}>
+                <LinearGradient
+                  colors={done ? ['#4ADE80', DONE] : FACE}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              </Animated.View>
+            </View>
           </View>
         </View>
 
-        <View style={styles.track}>
-          <Animated.View style={[styles.fill, bar]} />
-        </View>
-
-        {/* This week in a recessed groove, so the seven days read as one strip and the white chips pop. */}
-        <View style={styles.tray}>
-          {week.days.map((day, index) => (
-            <DayDot key={day.date} day={day} weekday={t(`activity.wd.${index + 1}` as TranslationKey)} />
-          ))}
+        {/* The 3D calendar in the corner, glowing on the ember face like the art on the other cards. */}
+        <View style={styles.art} pointerEvents="none">
+          <View style={styles.halo} />
+          <Image source={CALENDAR_ART} style={styles.artImage} contentFit="contain" transition={150} />
         </View>
       </LinearGradient>
     </Pressable3D>
   );
 }
 
-/**
- * One day of the week: a white chip with a real flame for a met goal, white with the date for today,
- * frosted with a tick for some practice, a faint chip for a missed day and a dashed ring ahead.
- */
-function DayDot({ day, weekday }: { day: WeekDay; weekday: string }) {
-  const number = Number(day.date.slice(8));
-  const met = day.level === 4;
-  const active = day.level > 0;
-
-  let dot;
-  if (met) {
-    dot = (
-      <View style={[styles.dot, styles.dotMet]}>
-        <FireIcon size={15} animated={false} />
-      </View>
-    );
-  } else if (day.today) {
-    dot = (
-      <View style={[styles.dot, styles.dotToday]}>
-        {active ? (
-          <Ionicons name="checkmark" size={17} color={INK} />
-        ) : (
-          <AppText color={INK} style={styles.dayNumber}>
-            {number}
-          </AppText>
-        )}
-      </View>
-    );
-  } else if (active) {
-    dot = (
-      <View style={[styles.dot, styles.dotActive]}>
-        <Ionicons name="checkmark" size={16} color={WHITE} />
-      </View>
-    );
-  } else if (day.future) {
-    dot = (
-      <View style={[styles.dot, styles.dotFuture]}>
-        <AppText color="rgba(255, 255, 255, 0.9)" style={[styles.dayNumber, styles.dayNumberQuiet]}>
-          {number}
-        </AppText>
-      </View>
-    );
-  } else {
-    dot = (
-      <View style={[styles.dot, styles.dotMissed]}>
-        <AppText color="rgba(255, 255, 255, 0.85)" style={[styles.dayNumber, styles.dayNumberQuiet]}>
-          {number}
-        </AppText>
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.day}>
-      <AppText color={day.today ? WHITE : SOFT} style={[styles.weekday, day.today && styles.weekdayToday]}>
-        {weekday}
-      </AppText>
-      <View style={styles.dotWrap}>
-        {day.today && !met ? <TodayPulse /> : null}
-        {dot}
-      </View>
-    </View>
-  );
-}
-
-/** A soft white ring breathing around today, so the eye finds it first. */
-function TodayPulse() {
-  const reduceMotion = useReducedMotion();
-  const pulse = useSharedValue(0);
-
-  useEffect(() => {
-    if (reduceMotion) return;
-    pulse.set(withRepeat(withTiming(1, { duration: 2000, easing: easing.out }), -1, false));
-    return () => cancelAnimation(pulse);
-  }, [pulse, reduceMotion]);
-
-  const ring = useAnimatedStyle(() => ({
-    opacity: 0.7 * (1 - pulse.get()),
-    transform: [{ scale: 1 + pulse.get() * 0.45 }],
-  }));
-
-  return <Animated.View pointerEvents="none" style={[styles.pulse, ring]} />;
-}
-
 const styles = StyleSheet.create({
   face: {
-    padding: spacing.lg,
-    gap: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.lg,
+    paddingLeft: spacing.xl,
+    paddingRight: spacing.lg,
     borderRadius: RADIUS,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
     overflow: 'hidden',
   },
-  // A pale lime sun rising behind the top-right corner.
+  // A pale sun rising behind the top-right corner.
   orb: {
     position: 'absolute',
     width: 190,
     height: 190,
-    top: -105,
-    right: -75,
+    top: -95,
+    right: -40,
     borderRadius: 95,
-    backgroundColor: 'rgba(215, 255, 140, 0.32)',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
   },
 
-  top: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  percent: { fontSize: 15, lineHeight: 18, fontWeight: '800' },
-  texts: { flex: 1, gap: 2 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  title: { flexShrink: 1, fontSize: 14, lineHeight: 18, fontWeight: '700' },
-  valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
-  value: { fontSize: 30, lineHeight: 35, fontWeight: '900', letterSpacing: -0.6 },
-  valueOf: { flexShrink: 1, fontSize: 19, lineHeight: 24, fontWeight: '800' },
-  hint: { fontSize: 12, lineHeight: 15, fontWeight: '700' },
+  texts: { flex: 1, gap: spacing.sm + 2 },
+  overline: { fontSize: 12, lineHeight: 16, fontWeight: '800', letterSpacing: 1 },
+  streakRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  streakNumber: { fontSize: 44, lineHeight: 48, fontWeight: '900', letterSpacing: -1 },
+  streakLabel: { flexShrink: 1, fontSize: 17, lineHeight: 22, fontWeight: '800' },
+  noStreak: { fontSize: 22, lineHeight: 27, fontWeight: '900', letterSpacing: -0.3 },
 
-  divider: { width: 1, alignSelf: 'stretch', marginVertical: spacing.sm, backgroundColor: 'rgba(255, 255, 255, 0.35)' },
-  streak: { alignItems: 'center', gap: 2, minWidth: 64 },
-  streakRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  streakNumber: { fontSize: 22, lineHeight: 27, fontWeight: '900' },
-  streakLabel: { fontSize: 11, lineHeight: 14, fontWeight: '700' },
-
-  // Lines up with the texts, under the ring's right edge; a darker groove, as on Duolingo's bars.
-  track: {
-    height: 10,
-    marginLeft: RING + spacing.md,
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(40, 110, 0, 0.28)',
-    overflow: 'hidden',
-  },
-  fill: { height: '100%', borderRadius: radii.pill, backgroundColor: WHITE },
-
-  tray: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  pill: {
+    gap: 6,
+    paddingVertical: 9,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: 20,
-    backgroundColor: 'rgba(40, 110, 0, 0.2)',
+    borderRadius: radii.md,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
   },
-  day: { alignItems: 'center', gap: 6 },
-  weekday: { fontSize: 12, lineHeight: 15, fontWeight: '700' },
-  weekdayToday: { fontWeight: '900' },
-  dotWrap: { width: DOT, height: DOT, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: DOT, height: DOT, borderRadius: DOT / 2, alignItems: 'center', justifyContent: 'center' },
-  // White chips sit on a short green lip, the same chunky look as the card itself.
-  dotMet: { backgroundColor: WHITE, boxShadow: '0 3px 0 rgba(46, 125, 0, 0.55)' },
-  dotToday: { backgroundColor: WHITE, boxShadow: '0 3px 0 rgba(46, 125, 0, 0.55)' },
-  dotActive: { backgroundColor: 'rgba(255, 255, 255, 0.38)' },
-  dotFuture: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255, 255, 255, 0.85)' },
-  dotMissed: { backgroundColor: 'rgba(40, 110, 0, 0.22)' },
-  dayNumber: { fontSize: 13, lineHeight: 16, fontWeight: '800' },
-  dayNumberQuiet: { fontWeight: '600' },
-  pulse: {
+  pillRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  pillLabel: { flexShrink: 1, fontSize: 13, lineHeight: 16, fontWeight: '700' },
+  pillValue: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  pillValueText: { fontSize: 13, lineHeight: 16, fontWeight: '900' },
+  track: { height: 7, borderRadius: radii.pill, backgroundColor: TRACK, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: radii.pill, overflow: 'hidden' },
+
+  // Taller than the texts beside it; the negative margins keep the card from growing around it.
+  art: {
+    width: ART,
+    height: ART,
+    marginVertical: -spacing.sm - 2,
+    marginRight: -spacing.xs - 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ rotate: '8deg' }],
+  },
+  halo: {
     position: 'absolute',
-    width: DOT,
-    height: DOT,
-    borderRadius: DOT / 2,
-    borderWidth: 2,
-    borderColor: WHITE,
+    width: ART * 0.72,
+    height: ART * 0.72,
+    borderRadius: ART,
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    boxShadow: '0 0 30px 12px rgba(255, 240, 220, 0.45)',
   },
+  artImage: { width: ART, height: ART },
 });
