@@ -9,7 +9,6 @@ import { AppText } from '@/components/ui/AppText';
 import { useT } from '@/i18n';
 import { isApiConfigured } from '@/services/api/config';
 import type { ApiMistakeSummary } from '@/services/api/endpoints';
-import { haptics } from '@/services/haptics';
 import { useSettingsStore } from '@/store/settingsStore';
 import { spacing } from '@/theme';
 import { usePalette, useThemedStyles, type Palette } from '@/theme/appearance';
@@ -17,8 +16,7 @@ import { usePalette, useThemedStyles, type Palette } from '@/theme/appearance';
 import { ActivityCard } from '../activity/ActivityCard';
 import { refreshMistakeSummary, useMistakesStore } from '../mistakes/mistakesStore';
 import { GamePickerSheet } from '../vocabulary/GamePickerSheet';
-import { starterWords } from '../vocabulary/starterWords';
-import { countDue, useStudyCards, useVocabularyStore } from '../vocabulary/vocabularyStore';
+import { countDue, useStudyCards } from '../vocabulary/vocabularyStore';
 import { ResourceCard, type Resource } from './ResourceCard';
 
 /** 3D objects shared with the home shortcuts. */
@@ -29,7 +27,6 @@ const ART = {
   topics: require('@/assets/icons3d/shortcuts/topics.png'),
   pronunciation: require('@/assets/icons3d/shortcuts/pronunciation.png'),
   translate: require('@/assets/icons3d/shortcuts/translate.png'),
-  history: require('@/assets/icons3d/shortcuts/history.png'),
 };
 
 /**
@@ -42,8 +39,6 @@ export function ResourcesScreen() {
   const t = useT();
   const insets = useSafeAreaInsets();
   const cards = useStudyCards();
-  const addWords = useVocabularyStore((state) => state.addWords);
-  const language = useSettingsStore((state) => state.language);
   const studyLanguage = useSettingsStore((state) => state.studyLanguage);
   const [picking, setPicking] = useState(false);
   const mistakes = useMistakesStore((state) => state.summaries[studyLanguage]);
@@ -121,31 +116,7 @@ export function ResourcesScreen() {
       edge: '#3A68CC',
       onPress: () => router.navigate('/translate'),
     },
-    {
-      key: 'history',
-      title: t('home.menu.history'),
-      icon: 'time',
-      image: ART.history,
-      gradient: ['#A3B0F7', '#6B78E2'],
-      edge: '#5560C6',
-      onPress: () => router.navigate('/conversations'),
-    },
   ];
-
-  if (empty) {
-    resources.push({
-      key: 'starter',
-      title: t('res.starter'),
-      hint: t('words.starter'),
-      icon: 'sparkles',
-      gradient: ['#6A86F8', '#9A4BF0'],
-      edge: '#7433C9',
-      onPress: () => {
-        addWords(starterWords(studyLanguage, language), 'lesson');
-        haptics.success();
-      },
-    });
-  }
 
   return (
     <View style={styles.root}>
